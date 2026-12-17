@@ -1,9 +1,10 @@
 """본사 화면: 홈과 상품 목록. 상품 상세·회원 등급·장바구니·주문 화면은 shop_views.py에 있다."""
 
-from django.db.models import Count, Q
+from django.db.models import Count, IntegerField, OuterRef, Prefetch, Q, Subquery, Sum
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, render
 
-from .models import Category, Product, Review, Store
+from .models import Category, Ingredient, Product, Review, Stock, Store
 
 
 def category_nav():
@@ -25,8 +26,32 @@ def home(request):
 
 
 def product_list(request):
-    """본사 상품 목록. ?category=<slug>로 종류를 고른다. 판매 중지 상품은 보여 주지 않는다(R1)."""
-    products = Product.objects.filter(is_active=True).order_by("category__display_order", "name")
+    """본사 상품 목록. ?category=<slug>로 종류를 고른다. 판매 중지 상품은 보여 주지 않는다(R1).
+
+    상품마다 따로 조회하지 않도록 종류 · 재료 · 재고 합계 · 별점 재료를 한 번에 읽는다.
+    재고와 리뷰를 한 쿼리에서 JOIN하면 행이 서로 곱해지므로, 합계는 상품별 서브쿼리로 따로 구한다.
+    """
+    open_stocks = Stock.objects.filter(product=OuterRef("pk"), store__is_open=True).values("product")
+    visible_reviews = Review.objects.filter(product=OuterRef("pk"), is_hidden=False).values("product")
+    products = (
+        Product.objects.filter(is_active=True)
+        .select_related("category")
+        .prefetch_related(
+            Prefetch("ingredients", queryset=Ingredient.objects.order_by("name"), to_attr="sorted_ingredients")
+        )
+        .annotate(
+            open_stock_total=Coalesce(
+                Subquery(open_stocks.annotate(total=Sum("quantity")).values("total"), output_field=IntegerField()), 0
+            ),
+            visible_rating_total=Subquery(
+                visible_reviews.annotate(total=Sum("rating")).values("total"), output_field=IntegerField()
+            ),
+            visible_review_count=Coalesce(
+                Subquery(visible_reviews.annotate(count=Count("id")).values("count"), output_field=IntegerField()), 0
+            ),
+        )
+        .order_by("category__display_order", "name")
+    )
     selected = None
     slug = request.GET.get("category")
     if slug:
