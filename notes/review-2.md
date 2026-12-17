@@ -24,3 +24,21 @@
 | 참고 | catalog/pricing.py:13 | 고치기 전 `[tier]`(없는 등급이면 KeyError)에서 `.get(tier, 0)`(없는 등급이면 정가)로 바뀜. 등급은 set_tier가 basic · gold만 받아 화면 동작은 같다 | 의도한 동작이면 그대로. 설정 누락을 드러내려면 `[tier]`로 |
 | 참고 | harness/results/2/measure-after.json | 측정의 changed_files에 untracked 새 파일 catalog/pricing.py가 빠져 있다 | 커밋 때 함께 add |
 | 참고 | templates/partials/header_extra.html:11 | 공용 템플릿 변경 → 마지막에 check.py all 확인 | 확인함: check.py all 문제 1 · 2 통과(문제 3 재현은 수정 전) |
+
+---
+
+# 두 번째 리뷰 — code-review(Matt Pocock), 범위 baseline-2...fixed-2
+
+결론: **필수 수정 없음.** Spec 지적 0건, Standards 확실한 위반 0건, 참고 3건. 커밋 `bd24279 문제 2 수정` 1개, 앱 파일 4개가 원인 분석 「수정 파일」과 같다. `check.py 2`: 회귀 4/4 · 재현 3/3 · 테스트 없는 기능 0개.
+
+- Spec(docs/request-2.md · rules-2.md · CONTRACT-2.md): P1~P4를 `catalog/pricing.py:16-25` 정수 계산 하나로 모았고 목록 · 상세 · 장바구니 · 주문이 모두 이 함수를 부른다(shop_views.py:17,63,82 · member.py:18). 배너는 설정의 할인율을 출력한다. 15%면 3,690원으로 규칙과 같다. 제약 1~4 지킴.
+- Standards(CLAUDE.md): 확정한 수정 파일만 고침, 할인 숫자 · 데이터 맞춤 분기 없음, 금지 파일 그대로.
+
+| 구분 | 축 | 파일:줄 | 내용 | 고칠 방법 |
+|---|---|---|---|---|
+| 필수 수정 | - | 없음 | 없음 | 없음 |
+| 참고 | Standards(판단) | catalog/pricing.py:13 | `.get(tier, 0)` — 설정에서 등급 키가 빠지면 오류 없이 0%(정가 · 「골드 회원 0% 할인」). 지금은 set_tier가 TIERS로 거르고 설정에 두 등급이 다 있어 동작 문제 없음. review-diff 참고와 같은 내용 | 설정 오류를 드러내려면 `[tier]`로. 기본값을 두려면 의도를 주석으로 |
+| 참고 | Standards(possible Middle Man) | catalog/templatetags/member.py:16-24 | 필터 둘이 pricing 함수에 그대로 넘긴다. 템플릿에서 쓰려면 필터 등록이 필요하므로 정당한 위임 | 그대로 둔다 |
+| 참고 | Standards(가독성) | templates/partials/header_extra.html:11 | `{% load member %}`가 배너 줄 가운데에 있다. 출력 영향 없음 | 파일 첫 줄로 옮길 수 있다 |
+
+반영 판단: 필수 수정이 없어 이번에는 고치지 않는다(지적은 가설 — 세 건 모두 코드에서 사실이지만 동작 영향 없음).
